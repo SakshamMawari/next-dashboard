@@ -3,11 +3,12 @@ import {z} from 'zod';
 import postgres from 'postgres';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { error } from 'console';
 
 // import currentPage from 'app/dashboard/invoices/page'
 
 
-const FormSchema=z.object({
+const formSchema=z.object({
     id:z.string(),
     customerId:z.string({
     invalid_type_error:'Please select a customer'
@@ -18,9 +19,10 @@ const FormSchema=z.object({
 })
 
 // CreateInvoice is ready with zod validation
-const CreateInvoice=FormSchema.omit({id:true,date:true}) 
+const CreateInvoice=formSchema.omit({id:true,date:true}) 
 // adding state validation while creating form
-const sql=postgres(process.env.SUPABASE_POSTGRES_URL!,{ssl:'require'})
+
+// Defining State the communication object from server to my client
 export type State = {
   errors?: {
     customerId?: string[];
@@ -30,11 +32,13 @@ export type State = {
   message?: string | null;
 };
 
-export async function createInvoice(prevState:State,FormData:FormData){
+const sql=postgres(process.env.SUPABASE_POSTGRES_URL!,{ssl:'require'})
+
+export async function createInvoice(prevState:State,formData:FormData){
 const validatedFields=CreateInvoice.safeParse({
-    customerId:FormData.get('customerId'),
-    amount:FormData.get('amount'),
-    status:FormData.get('status'),
+    customerId:formData.get('customerId'),
+    amount:formData.get('amount'),
+    status:formData.get('status'),
 })
 if (!validatedFields.success) {
     return {
@@ -58,18 +62,26 @@ redirect('/dashboard/invoices')
 
 
 // Use Zod to update the expected types
-const UpdateInvoice = FormSchema.omit({ id: true, date: true });
+
+const UpdateInvoice = formSchema.omit({ id: true, date: true });
  
 // ...
  
 
-export async function updateInvoice(id: string, formData: FormData) {
-  const { customerId, amount, status } = UpdateInvoice.parse({
+export async function updateInvoice(id: string,prevState:State,formData: FormData) {
+  const validatedFields = UpdateInvoice.safeParse({
     customerId: formData.get('customerId'),
     amount: formData.get('amount'),
     status: formData.get('status'),
   });
- 
+
+  if(!validatedFields.success){
+    return {
+      errors : validatedFields.error.flatten().fieldErrors,
+      message: 'Missing fields to edit the invoice'
+    }
+  }
+ const {customerId,amount,status}=validatedFields.data
   const amountInCents = amount * 100;
  
   await sql`
@@ -88,7 +100,7 @@ export async function updateInvoice(id: string, formData: FormData) {
 export async function deleteInvoice(id: string) {
     // console.log(id);
     
-    throw new Error('Cannot delete the invoice')
+    // throw new Error('Cannot delete the invoice')
  await sql`DELETE FROM invoices WHERE id = ${id} RETURNING id`;
     revalidatePath('/dashboard/invoices');
     // console.log('Delete records',result)
