@@ -24,7 +24,7 @@ export default function Error({
           () => reset()
         }
       >
-        Try again
+        Try 
       </button>
     </main>
   );
